@@ -6,7 +6,7 @@ CREATE TABLE serie (
     name VARCHAR(255) NOT NULL
 );
 
-CREATE TABLE Set (
+CREATE TABLE _Set (
     id             VARCHAR(10) PRIMARY KEY,
     name           VARCHAR(255) NOT NULL,
     release_date   DATE,
