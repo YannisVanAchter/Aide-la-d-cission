@@ -1,0 +1,463 @@
+import json
+import os
+import sqlite3
+import time
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterable
+
+import requests
+
+__DB_NAME = "tcgdex.db"
+if os.path.exists(__DB_NAME):
+    Path(__DB_NAME).unlink()
+DB_PATH = Path(__DB_NAME)
+API_PATH = {
+    "cards": "https://api.tcgdex.net/v2/en/cards",
+    "sets": "https://api.tcgdex.net/v2/en/sets",
+    "series": "https://api.tcgdex.net/v2/en/series",
+    "types": "https://api.tcgdex.net/v2/en/types",
+    "retreats": "https://api.tcgdex.net/v2/en/retreats",
+    "rarities": "https://api.tcgdex.net/v2/en/rarities",
+    "illustrators": "https://api.tcgdex.net/v2/en/illustrators",
+    "hps": "https://api.tcgdex.net/v2/en/hps",
+    "categories": "https://api.tcgdex.net/v2/en/categories",
+    "dexids": "https://api.tcgdex.net/v2/en/dexids",
+    "energytypes": "https://api.tcgdex.net/v2/en/energytypes",
+    "regulationmarks": "https://api.tcgdex.net/v2/en/regulationmarks",
+    "stages": "https://api.tcgdex.net/v2/en/stages",
+    "suffixes": "https://api.tcgdex.net/v2/en/suffixes",
+    "trainertypes": "https://api.tcgdex.net/v2/en/trainertypes",
+    "variants": "https://api.tcgdex.net/v2/en/variants",
+}
+
+SESSION = requests.Session()
+SESSION.headers.update({"User-Agent": "tcgdex-sqlite-importer/1.0"})
+
+
+def get_json(url: str, retries: int = 5) -> Any:
+    """GET JSON with basic retry/backoff."""
+    last_error = None
+
+    for attempt in range(1, retries + 1):
+        try:
+            response = SESSION.get(url, timeout=30)
+            response.raise_for_status()
+            return response.json()
+        except (requests.RequestException, json.JSONDecodeError) as exc:
+            last_error = exc
+            sleep_for = min(2**attempt, 30)
+            print(f"Retry {attempt}/{retries} for {url}: {exc}; sleeping {sleep_for}s")
+            time.sleep(sleep_for)
+
+    raise RuntimeError(f"Failed to fetch {url}: {last_error}")
+
+
+__DB_IS_CREATED: bool = False
+
+
+def create_database(conn: sqlite3.Connection) -> None:
+    """Create the database
+
+    arg:
+        - conn (sqlite3.Connection): connection object with which we execute the SQL DDL of the database.
+    """
+    global __DB_IS_CREATED
+    if __DB_IS_CREATED:
+        return
+    __DB_IS_CREATED = True
+    sql_file = "./init.sql"
+    if not os.path.exists(sql_file):
+        raise Exception("Path to SQL file to create the database does not exist")
+
+    with open(sql_file) as f:
+        conn.executescript("\n".join([l.strip() for l in f.readlines()]))
+        conn.commit()
+
+
+def import_simple_list(
+    conn: sqlite3.Connection,
+    endpoint_key: str,
+    table_name: str,
+) -> None:
+    values = get_json(API_PATH[endpoint_key])
+
+    # Some endpoints return objects or lists; normalize to a list of names.
+    if isinstance(values, dict):
+        values = list(values.keys())
+    elif not isinstance(values, list):
+        raise ValueError(f"Unexpected response from {endpoint_key}: {type(values)}")
+
+    rows = [(str(value),) for value in values]
+    conn.executemany(
+        f"INSERT OR IGNORE INTO {table_name} (name) VALUES (?)",
+        rows,
+    )
+    conn.commit()
+    print(f"Imported {len(rows)} {endpoint_key}")
+
+
+def import_series(conn: sqlite3.Connection) -> None:
+    series_list = get_json(API_PATH["series"])
+
+    for serie in series_list:
+        conn.execute(
+            """
+            INSERT INTO Serie(id, name, logo)
+            VALUES (?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                logo = excluded.logo;
+            """,
+            (
+                serie["id"],
+                serie["name"],
+                serie.get("logo"),
+            ),
+        )
+
+    conn.commit()
+    print(f"Imported {len(series_list)} series")
+
+
+def import_sets(conn: sqlite3.Connection) -> None:
+    sets_list = get_json(API_PATH["sets"])
+
+    for card_set in sets_list:
+        serie = card_set.get("serie") or {}
+        card_count = card_set.get("cardCount") or {}
+        legal = card_set.get("legal") or {}
+
+        conn.execute(
+            """
+            INSERT INTO _Set(
+                id, name, series_id, release_date,
+                card_count_total, card_count_official,
+                card_count_reverse, card_count_holo,
+                card_count_first_edition,
+                logo, symbol,
+                legal_standard, legal_expanded
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                series_id = excluded.series_id,
+                release_date = excluded.release_date,
+                card_count_total = excluded.card_count_total,
+                card_count_official = excluded.card_count_official,
+                card_count_reverse = excluded.card_count_reverse,
+                card_count_holo = excluded.card_count_holo,
+                card_count_first_edition = excluded.card_count_first_edition,
+                logo = excluded.logo,
+                symbol = excluded.symbol,
+                legal_standard = excluded.legal_standard,
+                legal_expanded = excluded.legal_expanded;
+            """,
+            (
+                card_set["id"],
+                card_set["name"],
+                serie.get("id"),
+                card_set.get("releaseDate"),
+                card_count.get("total"),
+                card_count.get("official"),
+                card_count.get("reverse"),
+                card_count.get("holo"),
+                card_count.get("firstEd"),
+                card_set.get("logo"),
+                card_set.get("symbol"),
+                int(legal.get("standard", False)),
+                int(legal.get("expanded", False)),
+            ),
+        )
+
+    conn.commit()
+    print(f"Imported {len(sets_list)} sets")
+
+
+def get_all_card_briefs() -> list[dict[str, Any]]:
+    """Fetch every card brief using pagination."""
+    cards: list[dict[str, Any]] = []
+    page = 1
+    page_size = 1000
+
+    while True:
+        url = (
+            f"{API_PATH['cards']}"
+            f"?pagination:page={page}&pagination:itemsPerPage={page_size}"
+        )
+        batch = get_json(url)
+
+        if not isinstance(batch, list):
+            raise ValueError(f"Unexpected cards response on page {page}: {type(batch)}")
+
+        if not batch:
+            break
+
+        cards.extend(batch)
+        print(f"Fetched card briefs: {len(cards)}")
+
+        if len(batch) < page_size:
+            break
+
+        page += 1
+
+    return cards
+
+
+def fetch_card_details(card_id: str) -> dict[str, Any]:
+    return get_json(f"{API_PATH['cards']}/{card_id}")
+
+
+def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
+    briefs = get_all_card_briefs()
+    card_ids = [brief["id"] for brief in briefs]
+    print(f"Found {len(card_ids)} cards; fetching full details...")
+
+    inserted = 0
+
+    def worker(card_id: str):
+        # Small delay reduces the chance of rate limiting.
+        time.sleep(0.05)
+        return fetch_card_details(card_id)
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {executor.submit(worker, card_id): card_id for card_id in card_ids}
+
+        for index, future in enumerate(as_completed(futures), start=1):
+            card_id = futures[future]
+
+            try:
+                card = future.result()
+            except Exception as exc:
+                print(f"Failed card {card_id}: {exc}")
+                continue
+
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO Card(
+                        id, name, image, category,
+                        set_id, localId, rarity, illustrator, 
+                        updated, regulationMark, cardCountOfficial, cardCountTotal,
+                        stage
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        name = excluded.name,
+                        image = excluded.image,
+                        category = excluded.category,
+                        set_id = excluded.set_id,
+                        localId = excluded.localId,
+                        rarity = excluded.rarity,
+                        illustrator = excluded.illustrator,
+                        updated = excluded.updated,
+                        regulationMark = excluded.regulationMark,
+                        cardCountOfficial = excluded.cardCountOfficial,
+                        cardCountTotal = excluded.cardCountTotal,
+                        stage = excluded.stage;
+                    """,
+                    (
+                        card.get("id", "null"),
+                        card.get("name", "no name"),
+                        card.get("image", "no image"),
+                        card.get("category", "no category"),
+                        card.get("set", dict()).get("id", "no set"),
+                        card.get("localId"),
+                        card.get("rarity", "No rarity sated"),
+                        card.get("illustrator", "no illustration => no illustrator"),
+                        card.get("updated", datetime.now()),
+                        card.get("regulationMark", "No regulation"),
+                        card.get("set", dict()).get("cardCount", dict()).get("official", -1),
+                        card.get("set", dict()).get("cardCount", dict()).get("total", -1),
+                        card.get("stage", "null"),
+                    )
+                )
+
+                if card.get("category") == "Pokemon":
+                    conn.execute(
+                        """
+                            INSERT INTO PokemonCard(
+                                card_id, dex_id, hp, types,
+                                evolveForm, description, level, stage
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(card_id) DO UPDATE SET
+                                dex_id = excluded.dex_id,
+                                hp = excluded.hp,
+                                types = excluded.types,
+                                evolveForm = excluded.evolveForm,
+                                description = excluded.description,
+                                level = excluded.level,
+                                stage = excluded.stage;
+                        """,
+                        (
+                            card.get("id", "null"),
+                            card.get("dexId", [-1])[0],
+                            card.get("hp", -1),
+                            "_".join(card.get("types", ["unknown"])),
+                            card.get("evolveForm", "null"),
+                            card.get("description", "no description"),
+                            card.get("level", -1),
+                            card.get("stage", "null"),
+                        )
+                    )
+
+                    if (item := card.get("item", dict())) != None:
+                        conn.execute(
+                            """
+                                INSERT INTO Item(card_id, name, effect) VALUES (?, ?, ?)
+                                ON CONFLICT(card_id) DO UPDATE SET
+                                    name = excluded.name,
+                                    effect = excluded.effect;
+                            """,
+                            (
+                                card.get("id"),
+                                item.get("name", "Nameless item"),
+                                item.get("effect", "No effect"),
+                            )
+                        )
+
+                    for attack in card.get("attacks", []):
+                        conn.execute(
+                            """
+                                INSERT INTO Attacks(cost, effect, name, damage) VALUES (?, ?, ?, ?)
+                            """,
+                            (
+                                ", ".join(attack.get("cost", [])),
+                                attack.get("effect"),
+                                attack.get("name", "Nameless attack"),
+                                attack.get("damage"),
+                            )
+                        )
+                        attack_id = conn.execute(
+                            "SELECT last_insert_rowid()"
+                        ).fetchone()[0]
+
+                        conn.execute(
+                            """
+                                INSERT INTO PokemonAttack(card_id, attack_id) VALUES (?, ?)
+                            """,
+                            (
+                                card.get("id"),
+                                attack_id,
+                            )
+                        )
+
+                    if (resistance := card.get("resistance")) != None:
+                        conn.execute(
+                            "INSERT INTO Resistance(type, effect) VALUES (?, ?)",
+                            (
+                                resistance[0].get("type"),
+                                resistance[0].get("effect"),
+                            )
+                        )
+                        resistance_id = conn.execute(
+                            "SELECT last_insert_rowid()"
+                        ).fetchone()[0]
+
+                        conn.execute(
+                            "UPDATE PokemonCard SET resistance = ? WHERE card_id = ?",
+                            (
+                                resistance_id,
+                                card.get("id"),
+                            )
+                        )
+
+                    if (weaknesses := card.get("weakness")) != None:
+                        for weakness in weaknesses:
+                            conn.execute(
+                                "INSERT INTO Weakness(type, effect) VALUES (?, ?)",
+                                (
+                                    weakness.get("type"),
+                                    weakness.get("value"),
+                                )
+                            )
+                            weakness_id = conn.execute(
+                                "SELECT last_insert_rowid()"
+                            ).fetchone()[0]
+
+                            conn.execute(
+                                "UPDATE PokemonCard SET weakness = ? WHERE card_id = ?",
+                                (
+                                    weakness_id,
+                                    card.get("id"),
+                                )
+                            )
+
+                elif card.get("category") == "Trainer":
+                    conn.execute("""
+                            INSERT INTO TrainerCard (card_id, trainerType, effect) VALUES (?, ?, ?)
+                        """,
+                        (   
+                            card.get("id"),
+                            card.get("type"),
+                            card.get("effect")
+                        )
+                    )
+                    
+                elif card.get("category") == "Energy":
+                    conn.execute("""
+                            INSERT INTO EnergyType(basic, special) VALUES (?, ?)
+                        """,
+                        (
+                            card.get("Basic", "No basic energy"),
+                            card.get("Special", "No special energy")
+                        )
+                    )
+                    
+                    energyType_id = conn.execute(
+                        "SELECT last_insert_rowid()"
+                    ).fetchone()[0]
+                    
+                    conn.execute("""
+                            INSERT INTO EnergyCard (card_id, energyType, effect) VALUES (?, ?, ?)
+                        """,
+                        (
+                            card.get("id"),
+                            energyType_id,
+                            card.get("effect")
+                        )
+                    )
+                    
+                else:
+                    print(f"Unknown card's category: {card.get("category")}")
+                    continue
+
+                conn.commit()
+                inserted += 1
+
+                if index % 250 == 0:
+                    print(f"Imported {index}/{len(card_ids)} cards")
+
+            except sqlite3.Error as exc:
+                print(f"Database error for card {card_id}: {exc}")
+                conn.rollback()
+
+    print(f"Finished: imported/updated {inserted} cards")
+
+
+def main() -> None:
+    conn = sqlite3.connect(DB_PATH)
+
+    def close():
+        conn.close()
+        DB_PATH.unlink()
+
+    try:
+        create_database(conn)
+
+        import_series(conn)
+        import_sets(conn)
+        import_cards(conn, workers=8)
+
+    except KeyboardInterrupt:
+        close()
+
+    except Exception as e:
+        close()
+        raise e
+
+
+if __name__ == "__main__":
+    main()

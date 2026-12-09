@@ -224,3 +224,6 @@ __marimo__/
 .vscode/*
 .idea/*
 .DS_Store
+
+# final db 
+*.db
