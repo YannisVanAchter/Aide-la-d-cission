@@ -1,14 +1,14 @@
-INSERT INTO silver.serie
+INSERT INTO workspace.silver.serie
 SELECT DISTINCT TRIM(id) AS id, TRIM(name) AS name
-FROM bronze.serie
+FROM workspace.bronze.serie
 WHERE ID IS NOT NULL;
 
-INSERT INTO silver._set
+INSERT INTO workspace.silver._set
 SELECT DISTINCT TRIM(id) AS id, TRIM(name) AS name, release_date, series_id, legal_standard, legal_expanded
-FROM bronze._set
+FROM workspace.bronze._set
 WHERE id IS NOT NULL;
 
-INSERT INTO silver.card
+INSERT INTO workspace.silver.card
 SELECT DISTINCT TRIM(id)       AS id,
                 TRIM(name)     AS name,
                 category,
@@ -17,69 +17,69 @@ SELECT DISTINCT TRIM(id)       AS id,
                 regulationMark AS regulation_mark,
                 localId        AS local_id,
                 updated
-FROM bronze.card
+FROM workspace.bronze.card
 WHERE id IS NOT NULL
   AND name IS NOT NULL;
 
-INSERT INTO silver.pokemon_card
+INSERT INTO workspace.silver.pokemon_card
 SELECT DISTINCT card_id, dex_id, hp, types, evolveForm, level, stage, weakness, resistance
-FROM bronze.PokemonCard;
+FROM workspace.bronze.PokemonCard;
 
-INSERT INTO silver.Item
+INSERT INTO workspace.silver.Item
 SELECT DISTINCT card_id, name, effect
-FROM bronze.Item;
+FROM workspace.bronze.Item;
 
-INSERT INTO silver.attacks
+INSERT INTO workspace.silver.attacks
 SELECT DISTINCT id, name, cost, effect, damage
-FROM bronze.Attacks;
+FROM workspace.bronze.Attacks;
 
-INSERT INTO silver.PokemonAttack
+INSERT INTO workspace.silver.PokemonAttack
 SELECT DISTINCT card_id, attack_id
-FROM bronze.PokemonAttack;
+FROM workspace.bronze.PokemonAttack;
 
-INSERT INTO silver.weakness
+INSERT INTO workspace.silver.weakness
 SELECT DISTINCT id, type, effect, damage
-FROM bronze.Weakness;
+FROM workspace.bronze.Weakness;
 
-INSERT INTO silver.trainer_card
+INSERT INTO workspace.silver.trainer_card
 SELECT DISTINCT card_id, effect, trainerType
-FROM bronze.TrainerCard;
+FROM workspace.bronze.TrainerCard;
 
-INSERT INTO silver.resistance
+INSERT INTO workspace.silver.resistance
 SELECT DISTINCT id, type, effect
-FROM bronze.Resistance;
+FROM workspace.bronze.Resistance;
 
-INSERT INTO silver.EnergyType
+INSERT INTO workspace.silver.EnergyType
 SELECT DISTINCT id, basic, special
-FROM bronze.EnergyType;
+FROM workspace.bronze.EnergyType;
 
-INSERT INTO silver.energy_card
+INSERT INTO workspace.silver.energy_card
 SELECT DISTINCT card_id, effect, energyType
-FROM bronze.EnergyCard;
+FROM workspace.bronze.EnergyCard;
 
-INSERT INTO silver.booster
-SELECT DISTINCT id, name, card_id FROM bronze.Booster;
+INSERT INTO workspace.silver.booster
+SELECT DISTINCT id, name, card_id FROM workspace.bronze.Booster;
 
-INSERT INTO silver.card_booster
-SELECT DISTINCT card_id, id FROM bronze.Booster;
+INSERT INTO workspace.silver.card_booster
+SELECT DISTINCT card_id, id FROM workspace.bronze.Booster;
 
-INSERT INTO silver.variant
+INSERT INTO workspace.silver.variant
 SELECT card_id, first_edition, holo, normal, reverse
-FROM bronze.Variant;
+FROM workspace.bronze.Variant;
 
-INSERT INTO silver.pricing
+INSERT INTO workspace.silver.pricing
 SELECT
     ROW_NUMBER() OVER (ORDER BY p.card_id, p.tcg_player_pricing, p.card_market_pricing),
     t.updated,
     m.updated
-FROM bronze.Pricing p
-         JOIN bronze.TCGPlayerPricing t ON p.tcg_player_pricing = t.id
-         JOIN bronze.CardMarketPricing m ON p.card_market_pricing = m.id;
+FROM workspace.bronze.Pricing p
+         JOIN workspace.bronze.TCGPlayerPricing t ON p.tcg_player_pricing = t.id
+         JOIN workspace.bronze.CardMarketPricing m ON p.card_market_pricing = m.id;
 
-INSERT INTO silver.card_pricing
+INSERT INTO workspace.silver.card_pricing
 SELECT
     ROW_NUMBER() OVER (ORDER BY p.card_id, p.tcg_player_pricing, p.card_market_pricing),
     p.card_id
-FROM bronze.Pricing p
-         JOIN bronze.TCGPlayerPricing t ON p.tcg_player_pricing = t.id
-         JOIN bronze.CardMarketPricing m ON p.card_market_pricing = m.id;
+FROM workspace.bronze.Pricing p
+         JOIN workspace.bronze.TCGPlayerPricing t ON p.tcg_player_pricing = t.id
+         JOIN workspace.bronze.CardMarketPricing m ON p.card_market_pricing = m.id;
