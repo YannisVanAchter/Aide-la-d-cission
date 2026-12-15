@@ -116,8 +116,6 @@ CREATE TABLE EnergyCard (
     FOREIGN KEY (energyType) REFERENCES EnergyType (id)
 );
 
--- TODO: Finir ce qui suit
-
 CREATE TABLE Booster (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(255) NOT NULL,
@@ -133,26 +131,27 @@ CREATE TABLE Variant (
     reverse BOOLEAN NOT NULL,
     holo BOOLEAN NOT NULL,
     first_edition BOOLEAN,
+    wPromo BOOLEAN NOT NULL,
     card_id VARCHAR(16) NOT NULL,
     FOREIGN KEY (card_id) REFERENCES Card (id)
 );
 
 CREATE TABLE VariantInfo (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    lowPrice REAL NOT NULL,
-    midPrice REAL NOT NULL,
-    highPrice REAL NOT NULL,
-    marketPrice REAL NOT NULL,
-    directLowPrice REAL NOT NULL
+    lowPrice REAL,
+    midPrice REAL,
+    highPrice REAL,
+    marketPrice REAL,
+    directLowPrice REAL
 );
 
 CREATE TABLE TCGPlayerPricing (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     updated DATETIME NOT NULL,
     unit VARCHAR(64) NOT NULL,
-    normal REAL NOT NULL,
-    holofoil REAL NOT NULL,
-    reverseHolofoil REAL NOT NULL,
+    normal REAL NOT NULL REFERENCES VariantInfo (id),
+    holofoil REAL NOT NULL REFERENCES VariantInfo (id),
+    reverseHolofoil REAL NOT NULL REFERENCES VariantInfo (id),
     firstEdition INTEGER NOT NULL REFERENCES VariantInfo (id),
     firstEditionHolofoil INTEGER NOT NULL REFERENCES VariantInfo (id),
     unlimited INTEGER NOT NULL REFERENCES VariantInfo (id),

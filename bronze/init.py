@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
+from pprint import pprint
 from typing import Any, Iterable
 
 import requests
@@ -230,6 +231,7 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
 
             try:
                 card = future.result()
+                pprint(card)
             except Exception as exc:
                 print(f"Failed card {card_id}: {exc}")
                 continue
@@ -423,6 +425,120 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
                 else:
                     print(f"Unknown card's category: {card.get("category")}")
                     continue
+                
+                if booster:= card.get("booster", dict()):
+                    conn.execute("""
+                            INSERT INTO Booster (name, logo, artwork_front, artwork_back, card_id) VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (
+                            booster.get("name"),
+                            booster.get("logo"),
+                            booster.get("artwork_front"),
+                            booster.get("artwork_back"),
+                            card.get("id")
+                        )
+                    )
+                
+                if variant:= card.get("variant"):
+                    conn.execute("""
+                            INSERT INTO Variant (normal, reverse, holo, first_edition, wPromo, card_id) VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            variant.get("normal"),
+                            variant.get("reverse"),
+                            variant.get("holo"),
+                            variant.get("firstEdition"),
+                            variant.get("wPromo"),
+                            card.get("id")
+                        )
+                    )
+
+                if pricing:= card.get("pricing", dict()):
+                    cardMarket: dict = pricing.get("cardmarket", dict({}))
+                    conn.execute("""
+                            INSERT INTO CardMarketPricing 
+                            (
+                                updated, unit, avg, low, trend,
+                                avg1, avg7, avg30, avgHolo, lowHolo,
+                                trendHolo, avg1Holo, avg7Holo, avg30Holo
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            cardMarket.get("updated"),
+                            cardMarket.get("unit"),
+                            cardMarket.get("avg"),
+                            cardMarket.get("low"),
+                            cardMarket.get("trend"),
+                            cardMarket.get("avg1"),
+                            cardMarket.get("avg7"),
+                            cardMarket.get("avg30"),
+                            cardMarket.get("avg-holo"),
+                            cardMarket.get("low-holo"),
+                            cardMarket.get("trend-holo"),
+                            cardMarket.get("avg1-holo"),
+                            cardMarket.get("avg7-holo"),
+                            cardMarket.get("avg30-holo")
+                        )
+                    )
+                    
+                    cardMarketId = conn.execute(
+                        "SELECT last_insert_rowid()"
+                    ).fetchone()[0]
+                    
+                    tcg_player_pricing: dict = pricing.get("tcgplayer", dict)
+                    tcg_keys_value = {
+                        k: tcg_player_pricing.get(k) for k in tcg_player_pricing.keys()
+                    }
+                    for tcg_key in tcg_player_pricing.keys():
+                        if variant:= tcg_player_pricing.get(tcg_key) is not dict:
+                            continue
+                        conn.execute("""
+                                INSERT INTO VariantInfo (lowPrice, midPrice, highPrice, marketPrice, directLowPrice)
+                                VALUES (?, ?, ?, ?, ?)
+                            """,
+                            (
+                                variant.get("lowPrice"),
+                                variant.get("midPrice"),
+                                variant.get("highPrice"),
+                                variant.get("marketPrice"),
+                                variant.get("directLowPrice"),
+                            )
+                        )
+                        
+                        tcg_value = conn.execute(
+                            "SELECT last_insert_rowid()"
+                        ).fetchone()[0]
+
+                        tcg_keys_value["tcg_key"] = tcg_value
+                    
+                    conn.execute("""
+                            INSERT INTO TCGPlayerPricing 
+                            (
+                                updated, unit, normal, holofoil,
+                                reverseHolofoil, firstEdition, firstEditionHolofoil, unlimited,
+                                unlimitedHolofoil
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            tcg_keys_value.get(k) for k in tcg_keys_value.keys()
+                        )
+                    )
+
+                    tcg = conn.execute(
+                        "SELECT last_insert_rowid()"
+                    ).fetchone()[0]
+                    
+                    conn.execute("""
+                            INSERT INTO Pricing (card_id, tcg_player_pricing, card_market_pricing) VALUES (?, ?, ?)
+                        """,
+                        (
+                            card.get("id"),
+                            tcg,
+                            cardMarketId
+                        )
+                    )
 
                 conn.commit()
                 inserted += 1
