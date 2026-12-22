@@ -51,7 +51,14 @@ def get_json(url: str, retries: int = 5) -> Any:
             last_error = exc
             sleep_for = min(2**attempt, 30)
             print(f"Retry {attempt}/{retries} for {url}: {exc}; sleeping {sleep_for}s")
-            time.sleep(sleep_for)
+            
+            for i in range(sleep_for):
+                print(sleep_for - i, end="... ")
+                time.sleep(1)
+            
+            print()
+        except Exception as e:
+            last_error = e
 
     raise RuntimeError(f"Failed to fetch {url}: {last_error}")
 
@@ -231,7 +238,7 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
 
             try:
                 card = future.result()
-                pprint(card)
+                pprint(card) # TODO: delete the line 
             except Exception as exc:
                 print(f"Failed card {card_id}: {exc}")
                 continue
@@ -453,7 +460,8 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
                         )
                     )
 
-                if pricing:= card.get("pricing", dict()):
+                pricing: dict = card.get("pricing", dict())
+                if pricing != None and pricing.get("cardmarket") != None:
                     cardMarket: dict = pricing.get("cardmarket", dict({}))
                     conn.execute("""
                             INSERT INTO CardMarketPricing 
@@ -482,11 +490,14 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
                         )
                     )
                     
-                    cardMarketId = conn.execute(
+                    cardMarketId = None
+                    last_row_id = conn.execute(
                         "SELECT last_insert_rowid()"
-                    ).fetchone()[0]
+                    ).fetchone()
+                    if last_row_id is not None:
+                        cardMarketId = last_row_id[0]
                     
-                    tcg_player_pricing: dict = pricing.get("tcgplayer", dict)
+                    tcg_player_pricing: dict = dict(pricing.get("tcgplayer", {}))
                     tcg_keys_value = {
                         k: tcg_player_pricing.get(k) for k in tcg_player_pricing.keys()
                     }
@@ -549,6 +560,8 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
             except sqlite3.Error as exc:
                 print(f"Database error for card {card_id}: {exc}")
                 conn.rollback()
+            except TypeError:
+                continue
 
     print(f"Finished: imported/updated {inserted} cards")
 
