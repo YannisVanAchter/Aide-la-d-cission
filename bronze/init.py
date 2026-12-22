@@ -238,7 +238,6 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
 
             try:
                 card = future.result()
-                pprint(card) # TODO: delete the line 
             except Exception as exc:
                 print(f"Failed card {card_id}: {exc}")
                 continue
