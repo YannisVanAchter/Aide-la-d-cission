@@ -654,7 +654,7 @@ def load_databricks():
     finally:
         conn.close()
 
-def dowload_database(conn: sqlite3.Connection = sqlite3.connect(DB_PATH), connectionClose: func = None) -> None:
+def download_database(conn: sqlite3.Connection = sqlite3.connect(DB_PATH), connectionClose: func = None) -> None:
 
     import_series(conn)
     import_sets(conn)
