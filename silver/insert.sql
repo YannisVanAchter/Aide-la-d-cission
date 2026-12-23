@@ -37,7 +37,8 @@ WHERE card_id IS NOT NULL AND hp IS NOT NULL
 QUALIFY row_number() OVER (PARTITION BY TRIM(card_id) ORDER BY hp DESC) = 1;
 
 INSERT OVERWRITE workspace.silver.attacks
-SELECT DISTINCT id, TRIM(name), COALESCE(TRIM(cost), ''), TRIM(effect), damage
+SELECT DISTINCT id, TRIM(name), COALESCE(TRIM(cost), ''), TRIM(effect),
+       try_cast(regexp_extract(damage, '[0-9]+', 0) AS INT)
 FROM workspace.bronze.Attacks
 WHERE name IS NOT NULL;
 
@@ -73,19 +74,23 @@ WHERE name IS NOT NULL;
 INSERT OVERWRITE workspace.silver.card_booster
 SELECT card_id, id FROM workspace.silver.booster;
 
-INSERT OVERWRITE workspace.silver.variant
-SELECT TRIM(card_id),
-       bool_or(COALESCE(first_edition, false)), bool_or(COALESCE(holo, false)),
-       bool_or(COALESCE(normal, false)), bool_or(COALESCE(reverse, false))
-FROM workspace.bronze.Variant
-GROUP BY TRIM(card_id);
-
-INSERT OVERWRITE workspace.silver.pricing
-SELECT p.id, t.updated, m.updated
+INSERT INTO workspace.silver.pricing
+SELECT DISTINCT xxhash64(TRIM(p.card_id), t.updated, m.updated),
+       t.updated, m.updated,
+       t.normal, t.holofoil, f.marketPrice,
+       m.trend, m.trendHolo
 FROM workspace.bronze.Pricing p
-LEFT JOIN workspace.bronze.TCGPlayerPricing t ON p.tcg_player_pricing = t.id
-LEFT JOIN workspace.bronze.CardMarketPricing m ON p.card_market_pricing = m.id;
+LEFT JOIN workspace.bronze.TCGPlayerPricing t ON t.id = p.tcg_player_pricing
+LEFT JOIN workspace.bronze.CardMarketPricing m ON m.id = p.card_market_pricing
+LEFT JOIN workspace.bronze.VariantInfo f ON f.id = t.firstEdition
+WHERE xxhash64(TRIM(p.card_id), t.updated, m.updated) 
+  NOT IN (SELECT id FROM workspace.silver.pricing);
 
-INSERT OVERWRITE workspace.silver.card_pricing
-SELECT id, TRIM(card_id)
-FROM workspace.bronze.Pricing;
+
+INSERT INTO workspace.silver.card_pricing
+SELECT DISTINCT xxhash64(TRIM(p.card_id), t.updated, m.updated), TRIM(p.card_id)
+FROM workspace.bronze.Pricing p
+LEFT JOIN workspace.bronze.TCGPlayerPricing t ON t.id = p.tcg_player_pricing
+LEFT JOIN workspace.bronze.CardMarketPricing m ON m.id = p.card_market_pricing
+WHERE xxhash64(TRIM(p.card_id), t.updated, m.updated)
+      NOT IN (SELECT pricing_id FROM workspace.silver.card_pricing);
