@@ -227,3 +227,7 @@ __marimo__/
 
 # final db 
 *.db
+
+# Databricks pipeline/job exports (unsupported by Git folders)
+*.dbpipeline.json
+*.dbjob.json

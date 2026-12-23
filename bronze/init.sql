@@ -1,186 +1,222 @@
-PRAGMA foreign_keys = ON;
+DROP TABLE IF EXISTS Pricing;
+DROP TABLE IF EXISTS CardMarketPricing;
+DROP TABLE IF EXISTS TCGPlayerPricing;
+DROP TABLE IF EXISTS VariantInfo;
+DROP TABLE IF EXISTS Variant;
+DROP TABLE IF EXISTS Booster;
+DROP TABLE IF EXISTS PokemonAttack;
+DROP TABLE IF EXISTS Item;
+DROP TABLE IF EXISTS TrainerCard;
+DROP TABLE IF EXISTS EnergyCard;
+DROP TABLE IF EXISTS EnergyType;
+DROP TABLE IF EXISTS PokemonCard;
+DROP TABLE IF EXISTS Attacks;
+DROP TABLE IF EXISTS Resistance;
+DROP TABLE IF EXISTS Weakness;
+DROP TABLE IF EXISTS Card;
+DROP TABLE IF EXISTS _Set;
+DROP TABLE IF EXISTS Serie;
 
 CREATE TABLE Serie (
-    id VARCHAR(10) PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    logo VARCHAR(255)
+    id STRING NOT NULL,
+    name STRING NOT NULL,
+    logo STRING,
+    CONSTRAINT pk_serie PRIMARY KEY (id)
 );
 
 CREATE TABLE _Set (
-    id VARCHAR(10) PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    logo VARCHAR(255),
+    id STRING NOT NULL,
+    name STRING NOT NULL,
+    logo STRING,
     release_date DATE,
-    series_id VARCHAR(10),
-    card_count_first_edition INTEGER,
-    card_count_holo INTEGER,
-    card_count_normal INTEGER,
-    card_count_official INTEGER,
-    card_count_reverse INTEGER,
-    card_count_total INTEGER,
-    symbol VARCHAR(255),
+    series_id STRING,
+    card_count_first_edition INT,
+    card_count_holo INT,
+    card_count_normal INT,
+    card_count_official INT,
+    card_count_reverse INT,
+    card_count_total INT,
+    symbol STRING,
     legal_standard BOOLEAN,
     legal_expanded BOOLEAN,
-    CONSTRAINT fk_series FOREIGN KEY (series_id) REFERENCES Serie (id)
+    CONSTRAINT pk_set PRIMARY KEY (id),
+    CONSTRAINT fk_series FOREIGN KEY (series_id) REFERENCES Serie(id)
+    
 );
 
 CREATE TABLE Card (
-    id VARCHAR(16) PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    image VARCHAR(255),
-    category VARCHAR(124) NOT NULL,
-    set_id VARCHAR(10) NOT NULL,
-    localId VARCHAR(8) NOT NULL,
-    rarity VARCHAR(10) NOT NULL,
-    illustrator VARCHAR(255) NOT NULL,
-    updated DATETIME NOT NULL,
-    regulationMark VARCHAR(1) NOT NULL,
-    cardCountOfficial INTEGER NOT NULL,
-    cardCountTotal INTEGER NOT NULL,
-    stage VARCHAR(32) NOT NULL,
-    CONSTRAINT fk_set FOREIGN KEY (set_id) REFERENCES _Set (id)
-);
-
-CREATE TABLE PokemonCard (
-    card_id VARCHAR(16) PRIMARY KEY,
-    dex_id INTEGER NOT NULL,
-    hp INTEGER NOT NULL,
-    types VARCHAR(255) NOT NULL,
-    evolveForm VARCHAR(255) NOT NULL,
-    description VARCHAR(1024) NOT NULL,
-    level INTEGER NOT NULL,
-    stage VARCHAR(32) NOT NULL,
-    FOREIGN KEY (card_id) REFERENCES Card (id)
-);
-
-CREATE TABLE Item (
-    card_id VARCHAR(16) PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    effect VARCHAR(255) NOT NULL,
-    FOREIGN KEY (card_id) REFERENCES PokemonCard (card_id)
-);
-
-CREATE TABLE Attacks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    cost VARCHAR(255) NOT NULL,
-    effect VARCHAR(512),
-    name VARCHAR(255) NOT NULL,
-    damage INTEGER
-);
-
-CREATE TABLE PokemonAttack (
-    card_id VARCHAR(16) NOT NULL,
-    attack_id INTEGER NOT NULL,
-    FOREIGN KEY (card_id) REFERENCES PokemonCard (card_id),
-    FOREIGN KEY (attack_id) REFERENCES Attacks (id),
-    UNIQUE (card_id, attack_id)
+    id STRING NOT NULL,
+    name STRING NOT NULL,
+    image STRING,
+    category STRING NOT NULL,
+    set_id STRING NOT NULL,
+    localId STRING NOT NULL,
+    rarity STRING NOT NULL,
+    illustrator STRING NOT NULL,
+    updated TIMESTAMP NOT NULL,
+    regulationMark STRING NOT NULL,
+    cardCountOfficial INT NOT NULL,
+    cardCountTotal INT NOT NULL,
+    stage STRING NOT NULL,
+    CONSTRAINT pk_card PRIMARY KEY (id),
+    CONSTRAINT fk_card_set FOREIGN KEY (set_id) REFERENCES _Set(id)
+    
 );
 
 CREATE TABLE Resistance (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    type VARCHAR(64) NOT NULL,
-    effect VARCHAR(512) NOT NULL
+    type STRING NOT NULL,
+    effect STRING NOT NULL
 );
-
-ALTER TABLE PokemonCard
-ADD COLUMN resistance INTEGER REFERENCES Resistance (id);
 
 CREATE TABLE Weakness (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    type VARCHAR(64) NOT NULL,
-    effect VARCHAR(512) NOT NULL,
-    damage INTEGER
+    type STRING NOT NULL,
+    effect STRING NOT NULL,
+    damage INT
 );
 
-ALTER TABLE PokemonCard
-ADD COLUMN weakness INTEGER REFERENCES Weakness (id);
+CREATE TABLE PokemonCard (
+    card_id STRING NOT NULL,
+    dex_id INT NOT NULL,
+    hp INT NOT NULL,
+    types STRING NOT NULL,
+    evolveForm STRING NOT NULL,
+    description STRING NOT NULL,
+    level INT NOT NULL,
+    stage STRING NOT NULL,
+    resistance BIGINT,
+    weakness BIGINT,
+    CONSTRAINT pk_pokemon_card PRIMARY KEY (card_id),
+    CONSTRAINT fk_pokemon_card FOREIGN KEY (card_id) REFERENCES Card(id),
+    CONSTRAINT fk_pokemon_resistance FOREIGN KEY (resistance) REFERENCES Resistance(id),
+    CONSTRAINT fk_pokemon_weakness FOREIGN KEY (weakness) REFERENCES Weakness(id)
+    
+);
 
 CREATE TABLE TrainerCard (
-    card_id VARCHAR(16) PRIMARY KEY,
-    trainerType VARCHAR(255),
-    effect VARCHAR(1024),
-    FOREIGN KEY (card_id) REFERENCES Card (id)
+    card_id STRING NOT NULL,
+    trainerType STRING,
+    effect STRING,
+    CONSTRAINT pk_trainer_card PRIMARY KEY (card_id),
+    CONSTRAINT fk_trainer_card FOREIGN KEY (card_id) REFERENCES Card(id)
+    
+);
+
+CREATE TABLE Item (
+    card_id STRING NOT NULL,
+    name STRING NOT NULL,
+    effect STRING NOT NULL,
+    CONSTRAINT pk_item PRIMARY KEY (card_id),
+    CONSTRAINT fk_item_trainer FOREIGN KEY (card_id) REFERENCES TrainerCard(card_id)
+    
+);
+
+CREATE TABLE Attacks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cost STRING NOT NULL,
+    effect STRING,
+    name STRING NOT NULL,
+    damage INT
+);
+
+CREATE TABLE PokemonAttack (
+    card_id STRING NOT NULL,
+    attack_id BIGINT NOT NULL,
+    CONSTRAINT pk_pokemon_attack PRIMARY KEY (card_id, attack_id),
+    CONSTRAINT fk_pa_pokemon FOREIGN KEY (card_id) REFERENCES PokemonCard(card_id),
+    CONSTRAINT fk_pa_attack FOREIGN KEY (attack_id) REFERENCES Attacks(id)
+    
 );
 
 CREATE TABLE EnergyType (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    basic VARCHAR(255) NOT NULL,
-    special VARCHAR(255) NOT NULL
+    basic STRING NOT NULL,
+    special STRING NOT NULL
 );
 
 CREATE TABLE EnergyCard (
-    card_id VARCHAR(16) PRIMARY KEY,
-    energyType INTEGER NOT NULL,
-    effect VARCHAR(1024),
-    FOREIGN KEY (card_id) REFERENCES Card (id),
-    FOREIGN KEY (energyType) REFERENCES EnergyType (id)
+    card_id STRING NOT NULL,
+    energyType BIGINT NOT NULL,
+    effect STRING,
+    CONSTRAINT pk_energy_card PRIMARY KEY (card_id),
+    CONSTRAINT fk_energy_card FOREIGN KEY (card_id) REFERENCES Card(id),
+    CONSTRAINT fk_energy_type FOREIGN KEY (energyType) REFERENCES EnergyType(id)
+    
 );
 
 CREATE TABLE Booster (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name VARCHAR(255) NOT NULL,
-    logo VARCHAR(255),
-    artwork_front VARCHAR(255),
-    artwork_back VARCHAR(255),
-    card_id VARCHAR(16) NOT NULL,
-    FOREIGN KEY (card_id) REFERENCES Card (id)
+    name STRING NOT NULL,
+    logo STRING,
+    artwork_front STRING,
+    artwork_back STRING,
+    card_id STRING NOT NULL,
+    CONSTRAINT fk_booster_card FOREIGN KEY (card_id) REFERENCES Card(id)
+    
 );
 
 CREATE TABLE Variant (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     normal BOOLEAN NOT NULL,
     reverse BOOLEAN NOT NULL,
     holo BOOLEAN NOT NULL,
     first_edition BOOLEAN,
-    wPromo BOOLEAN NOT NULL,
-    card_id VARCHAR(16) NOT NULL,
-    FOREIGN KEY (card_id) REFERENCES Card (id)
+    card_id STRING NOT NULL,
+    CONSTRAINT fk_variant_card FOREIGN KEY (card_id) REFERENCES Card(id)
+    
 );
 
 CREATE TABLE VariantInfo (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    lowPrice REAL,
-    midPrice REAL,
-    highPrice REAL,
-    marketPrice REAL,
-    directLowPrice REAL
+    lowPrice DOUBLE NOT NULL,
+    midPrice DOUBLE NOT NULL,
+    highPrice DOUBLE NOT NULL,
+    marketPrice DOUBLE NOT NULL,
+    directLowPrice DOUBLE NOT NULL
 );
 
 CREATE TABLE TCGPlayerPricing (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    updated DATETIME NOT NULL,
-    unit VARCHAR(64) NOT NULL,
-    normal REAL NOT NULL REFERENCES VariantInfo (id),
-    holofoil REAL NOT NULL REFERENCES VariantInfo (id),
-    reverseHolofoil REAL NOT NULL REFERENCES VariantInfo (id),
-    firstEdition INTEGER NOT NULL REFERENCES VariantInfo (id),
-    firstEditionHolofoil INTEGER NOT NULL REFERENCES VariantInfo (id),
-    unlimited INTEGER NOT NULL REFERENCES VariantInfo (id),
-    unlimitedHolofoil INTEGER NOT NULL REFERENCES VariantInfo (id)
+    updated TIMESTAMP NOT NULL,
+    unit STRING NOT NULL,
+    normal DOUBLE NOT NULL,
+    holofoil DOUBLE NOT NULL,
+    reverseHolofoil DOUBLE NOT NULL,
+    firstEdition BIGINT NOT NULL,
+    firstEditionHolofoil BIGINT NOT NULL,
+    unlimited BIGINT NOT NULL,
+    unlimitedHolofoil BIGINT NOT NULL,
+    CONSTRAINT fk_tcg_first FOREIGN KEY (firstEdition) REFERENCES VariantInfo(id),
+    CONSTRAINT fk_tcg_first_holo FOREIGN KEY (firstEditionHolofoil) REFERENCES VariantInfo(id),
+    CONSTRAINT fk_tcg_unlimited FOREIGN KEY (unlimited) REFERENCES VariantInfo(id),
+    CONSTRAINT fk_tcg_unlimited_holo FOREIGN KEY (unlimitedHolofoil) REFERENCES VariantInfo(id)  
 );
 
 CREATE TABLE CardMarketPricing (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    updated DATETIME NOT NULL,
-    unit VARCHAR(64) NOT NULL,
-    avg REAL NOT NULL,
-    low REAL NOT NULL,
-    trend REAL NOT NULL,
-    avg1 REAL NOT NULL,
-    avg7 REAL NOT NULL,
-    avg30 REAL NOT NULL,
-    avgHolo REAL NOT NULL,
-    lowHolo REAL NOT NULL,
-    trendHolo REAL NOT NULL,
-    avg1Holo REAL NOT NULL,
-    avg7Holo REAL NOT NULL,
-    avg30Holo REAL NOT NULL
+    updated TIMESTAMP NOT NULL,
+    unit STRING NOT NULL,
+    avg DOUBLE NOT NULL,
+    low DOUBLE NOT NULL,
+    trend DOUBLE NOT NULL,
+    avg1 DOUBLE NOT NULL,
+    avg7 DOUBLE NOT NULL,
+    avg30 DOUBLE NOT NULL,
+    avgHolo DOUBLE NOT NULL,
+    lowHolo DOUBLE NOT NULL,
+    trendHolo DOUBLE NOT NULL,
+    avg1Holo DOUBLE NOT NULL,
+    avg7Holo DOUBLE NOT NULL,
+    avg30Holo DOUBLE NOT NULL
 );
 
 CREATE TABLE Pricing (
-    card_id INTEGER NOT NULL,
-    tcg_player_pricing INTEGER NOT NULL,
-    card_market_pricing INTEGER NOT NULL,
-    FOREIGN KEY (card_id) REFERENCES Card (id),
-    FOREIGN KEY (tcg_player_pricing) REFERENCES TCGPlayerPricing (id),
-    FOREIGN KEY (card_market_pricing) REFERENCES CardMarketPricing (id)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id STRING NOT NULL,
+    tcg_player_pricing BIGINT NOT NULL,
+    card_market_pricing BIGINT NOT NULL,
+    CONSTRAINT fk_pricing_card FOREIGN KEY (card_id) REFERENCES Card(id),
+    CONSTRAINT fk_pricing_tcg FOREIGN KEY (tcg_player_pricing) REFERENCES TCGPlayerPricing(id),
+    CONSTRAINT fk_pricing_cardmarket FOREIGN KEY (card_market_pricing) REFERENCES CardMarketPricing(id)   
 );

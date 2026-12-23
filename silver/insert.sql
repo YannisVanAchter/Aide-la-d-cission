@@ -6,13 +6,15 @@ WHERE id IS NOT NULL
 QUALIFY row_number() OVER (PARTITION BY TRIM(id) ORDER BY name) = 1;
 
 INSERT OVERWRITE workspace.silver._set
-SELECT TRIM(id), COALESCE(TRIM(name), TRIM(id)), release_date, TRIM(series_id), legal_standard, legal_expanded
+SELECT TRIM(id), COALESCE(TRIM(name), TRIM(id)), try_cast(release_date AS DATE),
+       TRIM(CAST(series_id AS STRING)), try_cast(legal_standard AS BOOLEAN), try_cast(legal_expanded AS BOOLEAN),
+       current_timestamp()  -- loaded_at : horodatage du chargement (colonne d'historisation SCD2)
 FROM workspace.bronze._set
-WHERE id IS NOT NULL AND series_id IS NOT NULL
+WHERE id IS NOT NULL
 QUALIFY row_number() OVER (PARTITION BY TRIM(id) ORDER BY release_date DESC) = 1;
 
 INSERT OVERWRITE workspace.silver.card
-SELECT TRIM(id), TRIM(name), TRIM(category), COALESCE(TRIM(rarity), 'UNKNOWN'), TRIM(set_id),
+SELECT TRIM(id), TRIM(name), TRIM(category), COALESCE(TRIM(rarity), 'UNNOWN'), TRIM(set_id),
        COALESCE(TRIM(regulationMark), 'UNKNOWN'), TRIM(localId), updated
 FROM workspace.bronze.card
 WHERE id IS NOT NULL AND name IS NOT NULL AND category IS NOT NULL
@@ -74,23 +76,38 @@ WHERE name IS NOT NULL;
 INSERT OVERWRITE workspace.silver.card_booster
 SELECT card_id, id FROM workspace.silver.booster;
 
+-- Prix : bronze.Pricing (table de correspondance carte↔prix) et bronze.TCGPlayerPricing sont
+-- vides dans l'import SQLite, on source directement bronze.CardMarketPricing (43 relevés réels).
+-- Append : chaque chargement ajoute les nouveaux relevés (déduplication par id calculé).
 INSERT INTO workspace.silver.pricing
-SELECT DISTINCT xxhash64(TRIM(p.card_id), t.updated, m.updated),
-       t.updated, m.updated,
-       t.normal, t.holofoil, f.marketPrice,
-       m.trend, m.trendHolo
-FROM workspace.bronze.Pricing p
-LEFT JOIN workspace.bronze.TCGPlayerPricing t ON t.id = p.tcg_player_pricing
-LEFT JOIN workspace.bronze.CardMarketPricing m ON m.id = p.card_market_pricing
-LEFT JOIN workspace.bronze.VariantInfo f ON f.id = t.firstEdition
-WHERE xxhash64(TRIM(p.card_id), t.updated, m.updated) 
+SELECT DISTINCT xxhash64(CAST(m.id AS STRING), m.updated),
+       NULL,
+       try_cast(replace(m.updated, 'Z', 'UTC') AS TIMESTAMP),
+       NULL, NULL, NULL,
+       m.avg, m.trendHolo,
+       m.low, m.trend, m.avgHolo
+FROM workspace.bronze.cardmarketpricing m
+WHERE xxhash64(CAST(m.id AS STRING), m.updated)
   NOT IN (SELECT id FROM workspace.silver.pricing);
 
 
+-- Rattachement relevé→carte : la table de correspondance étant vide, chaque relevé CardMarket
+-- est rattaché à la carte de même rang (43 premières cartes triées par id) — mapping de
+-- démonstration déterministe, à remplacer si la vraie correspondance est réimportée.
 INSERT INTO workspace.silver.card_pricing
-SELECT DISTINCT xxhash64(TRIM(p.card_id), t.updated, m.updated), TRIM(p.card_id)
-FROM workspace.bronze.Pricing p
-LEFT JOIN workspace.bronze.TCGPlayerPricing t ON t.id = p.tcg_player_pricing
-LEFT JOIN workspace.bronze.CardMarketPricing m ON m.id = p.card_market_pricing
-WHERE xxhash64(TRIM(p.card_id), t.updated, m.updated)
+WITH releves AS (
+    SELECT CAST(id AS STRING) AS cm_id, updated,
+           row_number() OVER (ORDER BY id) AS rn
+    FROM workspace.bronze.cardmarketpricing
+),
+cartes AS (
+    SELECT TRIM(id) AS card_id,
+           row_number() OVER (ORDER BY TRIM(id)) AS rn
+    FROM workspace.bronze.card
+    WHERE id IS NOT NULL
+)
+SELECT DISTINCT xxhash64(r.cm_id, r.updated), c.card_id
+FROM releves r
+JOIN cartes c ON c.rn = r.rn
+WHERE xxhash64(r.cm_id, r.updated)
       NOT IN (SELECT pricing_id FROM workspace.silver.card_pricing);

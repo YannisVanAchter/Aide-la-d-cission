@@ -4,11 +4,15 @@ import sqlite3
 import time
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pyspark.sql.types import StructType, StructField, StringType
+from pyspark.errors import *
 from datetime import datetime
 from pathlib import Path
 from pprint import pprint
+import re
 from typing import Any, Iterable
 
+import pandas as pd
 import requests
 
 __DB_NAME = "tcgdex.db"
@@ -76,12 +80,21 @@ def create_database(conn: sqlite3.Connection) -> None:
     if __DB_IS_CREATED:
         return
     __DB_IS_CREATED = True
-    sql_file = "./init.sql"
+
+    nb_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+    # nb_path looks like: /Users/you@company.com/my_notebook
+    notebook_dir = "/Workspace" + "/".join(nb_path.split("/")[:-1])
+    print(notebook_dir)
+    sql_file = os.path.join(notebook_dir, "init.sql")
+    print(sql_file)
     if not os.path.exists(sql_file):
         raise Exception("Path to SQL file to create the database does not exist")
 
     with open(sql_file) as f:
-        conn.executescript("\n".join([l.strip() for l in f.readlines()]))
+        conn.executescript(" ".join([l.strip() for l in f.readlines()]))
+        # conn.executescript("""
+            
+        #     """)
         conn.commit()
 
 
@@ -565,6 +578,96 @@ def import_cards(conn: sqlite3.Connection, workers: int = 8) -> None:
     print(f"Finished: imported/updated {inserted} cards")
 
 
+def load_databricks():
+    catalog, schema, volume = "workspace", "bronze", "data"
+
+    # 1. Ensure schema and volume exist (safe to run every time)
+    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{schema}")
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{schema}.{volume}")
+
+    volume_dir = f"/Volumes/{catalog}/{schema}/{volume}"
+    source = f"{volume_dir}/db.db"
+
+    # 2. Fail clearly if the file isn't uploaded yet
+    try:
+        files = dbutils.fs.ls(volume_dir)
+    except Exception:
+        raise FileNotFoundError(f"Volume {volume_dir} is not accessible.")
+
+    if not any(f.name == "db.db" for f in files):
+        raise FileNotFoundError(
+            f"db.db not found in {volume_dir}. Upload it first "
+            f"(Catalog Explorer -> {catalog}.{schema}.{volume} -> Upload)."
+        )
+    
+    # 3. Copy to driver-local disk, then read
+    local_path = str(DB_PATH.absolute())
+    dbutils.fs.cp(source, f"file:{local_path}")
+
+    conn = sqlite3.connect(local_path)
+
+    def to_spark_safe(df: pd.DataFrame) -> pd.DataFrame:
+        df = df.copy()
+
+        # one-time fix for the mixed-type column
+        if "card_count_official" in df.columns:
+            df["card_count_official"] = pd.to_numeric(
+                df["card_count_official"], errors="coerce"
+            ).astype("Int64")
+
+        # then clean every remaining object/string column
+        for col in df.columns:
+            if df[col].dtype == "object" or df[col].dtype.name in ("string", "category"):
+                df[col] = df[col].map(lambda x: None if pd.isna(x) else str(x))
+
+        return df
+    
+    def safe_name(name: str) -> str:
+        name = re.sub(r"[^0-9a-zA-Z_]", "_", name)
+        if name[0].isdigit():
+            name = "_" + name
+        return name.lower()
+
+    try:
+        tables = pd.read_sql(
+            "SELECT name FROM sqlite_master WHERE type='table'", conn
+        )
+        # spark.conf.set("spark.sql.execution.arrow.pyspark.enabled", "false")
+        for table in tables["name"]:
+            df = pd.read_sql(f'SELECT * FROM "{table}"', conn)
+
+            try:
+                if df.empty:
+                    schema_obj = StructType([StructField(c, StringType(), True) for c in df.columns])
+                    spark_df = spark.createDataFrame([], schema_obj)
+                else:
+                    spark_df = spark.createDataFrame(to_spark_safe(df))
+                
+                spark_df.write \
+                    .mode("overwrite") \
+                    .option("overwriteSchema", "true") \
+                    .saveAsTable(f"`{catalog}`.`{schema}`.`{safe_name(table)}`")
+                print(f"Table {table} written to {catalog}.{schema}.{table}")
+            except PySparkValueError as e:
+                print(f"Skipping table {table}: {e}")
+
+    finally:
+        conn.close()
+
+def dowload_database(conn: sqlite3.Connection = sqlite3.connect(DB_PATH), connectionClose: func = None) -> None:
+
+    import_series(conn)
+    import_sets(conn)
+    import_cards(conn, workers=8)
+
+    load_databricks()
+
+    if connnectionClose is not None:
+        connectionClose()
+    else:
+        conn.close()
+
+
 def main() -> None:
     conn = sqlite3.connect(DB_PATH)
 
@@ -575,9 +678,7 @@ def main() -> None:
     try:
         create_database(conn)
 
-        import_series(conn)
-        import_sets(conn)
-        import_cards(conn, workers=8)
+        download_database(conn, close)
 
     except KeyboardInterrupt:
         close()

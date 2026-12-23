@@ -29,9 +29,10 @@ CREATE TABLE _Set (
     id             STRING NOT NULL,
     name           STRING NOT NULL,
     release_date   DATE,
-    series_id      STRING NOT NULL,
+    series_id      STRING,
     legal_standard BOOLEAN,
     legal_expanded BOOLEAN,
+    loaded_at      TIMESTAMP,
     CONSTRAINT pk_set PRIMARY KEY (id),
     CONSTRAINT fk_set_serie FOREIGN KEY (series_id) REFERENCES workspace.silver.serie (id)
 );
@@ -164,6 +165,9 @@ CREATE TABLE pricing (
     tcg_first DOUBLE,
     cm_normal DOUBLE,
     cm_trend_holo DOUBLE,
+    cm_low DOUBLE,
+    cm_trend DOUBLE,
+    cm_avg_holo DOUBLE,
     CONSTRAINT pk_pricing PRIMARY KEY (id)
 );
 

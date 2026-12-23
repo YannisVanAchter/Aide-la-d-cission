@@ -4,10 +4,10 @@
       "name": "f837fc94",
       "displayName": "Catalogue des cartes",
       "catalog": "workspace",
-      "schema": "silver",
+      "schema": "gold",
       "config": {
         "version": "1.1",
-        "source": "WITH variant_agg AS (\n    SELECT\n        card_id,\n        CONCAT_WS(', ',\n            CASE WHEN BOOL_OR(normal) THEN 'Normal' END,\n            CASE WHEN BOOL_OR(reverse) THEN 'Reverse' END,\n            CASE WHEN BOOL_OR(holo) THEN 'Holo' END,\n            CASE WHEN BOOL_OR(first_edition) THEN 'First Edition' END\n        ) AS variant\n    FROM workspace.silver.variant\n    GROUP BY card_id\n)\n\nSELECT\n    c.id AS card_id,\n    c.name AS card_name,\n    c.local_id,\n    c.set_id,\n    s.name AS set_name,\n    s.release_date,\n    s.series_id,\n    se.name AS series_name,\n    s.legal_standard,\n    s.legal_expanded,\n    c.category,\n    c.rarity,\n    c.regulation_mark,\n    c.updated,\n    v.variant,\n    p.types AS pokemon_types,\n    p.hp,\n    p.stage AS evolution_stage,\n    p.evolve_from,\n    p.level,\n    p.dex_id,\n    w.type AS weakness_type,\n    w.effect AS weakness_effect,\n    w.damage AS weakness_damage,\n    r.type AS resistance_type,\n    r.effect AS resistance_effect,\n    t.trainer_type,\n    t.effect AS trainer_effect,\n    e.effect AS energy_effect\n\nFROM workspace.silver.card c\nLEFT JOIN workspace.silver._set s\n    ON c.set_id = s.id\nLEFT JOIN workspace.silver.serie se\n    ON s.series_id = se.id\nLEFT JOIN variant_agg v\n    ON c.id = v.card_id\nLEFT JOIN workspace.silver.pokemon_card p\n    ON c.id = p.card_id\nLEFT JOIN workspace.silver.trainer_card t\n    ON c.id = t.card_id\nLEFT JOIN workspace.silver.energy_card e\n    ON c.id = e.card_id\nLEFT JOIN workspace.silver.weakness w\n    ON p.weakness = w.id\nLEFT JOIN workspace.silver.resistance r\n    ON p.resistance = r.id",
+        "source": "SELECT\n    c.id AS card_id,\n    c.name AS card_name,\n    c.local_id,\n    c.set_id,\n    c.set_name,\n    s.release_date,\n    c.serie_id AS series_id,\n    c.serie_name AS series_name,\n    s.legal_standard,\n    s.legal_expanded,\n    c.category,\n    c.rarity,\n    c.regulation_mark,\n    c.updated,\n    c.types AS pokemon_types,\n    c.hp,\n    c.stage AS evolution_stage,\n    c.evolve_from,\n    c.level,\n    c.dex_id,\n    c.trainer_type,\n    c.effect AS trainer_effect,\n    c.effect AS energy_effect\n\nFROM workspace.gold.dim_card c\nLEFT JOIN workspace.gold.dim_set s\n    ON c.set_id = s.id",
         "dimensions": [
           {
             "name": "card_id",
@@ -66,10 +66,6 @@
             "expr": "updated"
           },
           {
-            "name": "variant",
-            "expr": "variant"
-          },
-          {
             "name": "pokemon_types",
             "expr": "pokemon_types"
           },
@@ -94,26 +90,6 @@
             "expr": "dex_id"
           },
           {
-            "name": "weakness_type",
-            "expr": "weakness_type"
-          },
-          {
-            "name": "weakness_effect",
-            "expr": "weakness_effect"
-          },
-          {
-            "name": "weakness_damage",
-            "expr": "weakness_damage"
-          },
-          {
-            "name": "resistance_type",
-            "expr": "resistance_type"
-          },
-          {
-            "name": "resistance_effect",
-            "expr": "resistance_effect"
-          },
-          {
             "name": "trainer_type",
             "expr": "trainer_type"
           },
@@ -127,7 +103,7 @@
           },
           {
             "name": "card_summary",
-            "expr": "CONCAT_WS(' | ',\n  CONCAT('Catégorie : ', category),\n  CONCAT('Rareté : ', rarity),\n  CONCAT('Numéro : ', local_id, ' • Extension : ', set_name, ' • Série : ', series_name),\n  CONCAT('Types : ', pokemon_types, ' • PV : ', CAST(hp AS STRING), ' • Stade : ', evolution_stage,\n    CASE WHEN evolve_from IS NOT NULL THEN CONCAT(' • Évolue de ', evolve_from) END,\n    CASE WHEN dex_id IS NOT NULL THEN CONCAT(' • Pokédex n°', CAST(dex_id AS STRING)) END),\n  CASE WHEN weakness_type IS NOT NULL THEN CONCAT('Faiblesse : ', weakness_type,\n    CASE WHEN weakness_damage IS NOT NULL THEN CONCAT(' (', CAST(weakness_damage AS STRING), ')') END,\n    CASE WHEN weakness_effect IS NOT NULL AND weakness_effect != '' THEN CONCAT(' — ', weakness_effect) END) END,\n  CASE WHEN resistance_type IS NOT NULL THEN CONCAT('Résistance : ', resistance_type,\n    CASE WHEN resistance_effect IS NOT NULL AND resistance_effect != '' THEN CONCAT(' — ', resistance_effect) END) END,\n  CASE WHEN trainer_type IS NOT NULL THEN CONCAT('Dresseur — Type : ', trainer_type, ' • Effet : ', trainer_effect) END,\n  CASE WHEN energy_effect IS NOT NULL AND energy_effect != '' THEN CONCAT('Énergie — Effet : ', energy_effect) END,\n  CONCAT('Variantes : ', variant)\n)"
+            "expr": "CONCAT_WS(' | ',\n  CONCAT('Catégorie : ', category),\n  CONCAT('Rareté : ', rarity),\n  CONCAT('Numéro : ', local_id, ' • Extension : ', set_name, ' • Série : ', series_name),\n  CONCAT('Types : ', pokemon_types, ' • PV : ', CAST(hp AS STRING), ' • Stade : ', evolution_stage,\n    CASE WHEN evolve_from IS NOT NULL THEN CONCAT(' • Évolue de ', evolve_from) END,\n    CASE WHEN dex_id IS NOT NULL THEN CONCAT(' • Pokédex n°', CAST(dex_id AS STRING)) END),\n  CASE WHEN trainer_type IS NOT NULL THEN CONCAT('Dresseur — Type : ', trainer_type, ' • Effet : ', trainer_effect) END,\n  CASE WHEN energy_effect IS NOT NULL AND energy_effect != '' THEN CONCAT('Énergie — Effet : ', energy_effect) END\n)"
           }
         ],
         "measures": [
@@ -178,10 +154,10 @@
       "name": "extensions",
       "displayName": "Extensions",
       "catalog": "workspace",
-      "schema": "silver",
+      "schema": "gold",
       "config": {
         "version": "1.1",
-        "source": "SELECT\n    s.id AS set_id,\n    s.name AS set_name,\n    s.release_date,\n    s.series_id,\n    se.name AS series_name,\n    s.legal_standard,\n    s.legal_expanded,\n    COUNT(DISTINCT c.id) AS registered_card_count\n\nFROM workspace.silver._set s\n\nLEFT JOIN workspace.silver.serie se\n    ON s.series_id = se.id\n\nLEFT JOIN workspace.silver.card c\n    ON s.id = c.set_id\n\nGROUP BY\n    s.id,\n    s.name,\n    s.release_date,\n    s.series_id,\n    se.name,\n    s.legal_standard,\n    s.legal_expanded",
+        "source": "SELECT\n    s.id AS set_id,\n    s.name AS set_name,\n    s.release_date,\n    s.series_id,\n    se.name AS series_name,\n    s.legal_standard,\n    s.legal_expanded,\n    COUNT(DISTINCT c.id) AS registered_card_count\n\nFROM workspace.gold.dim_set s\n\nLEFT JOIN workspace.gold.dim_serie se\n    ON s.series_id = se.id\n\nLEFT JOIN workspace.gold.dim_card c\n    ON s.id = c.set_id\n\nGROUP BY\n    s.id,\n    s.name,\n    s.release_date,\n    s.series_id,\n    se.name,\n    s.legal_standard,\n    s.legal_expanded",
         "dimensions": [
           {
             "name": "set_id",
@@ -233,7 +209,7 @@
       "displayName": "Séries",
       "config": {
         "version": "1.1",
-        "source": "SELECT\n    se.id AS series_id,\n    se.name AS series_name,\n    COUNT(DISTINCT s.id) AS extension_count\n\nFROM workspace.silver.serie se\nLEFT JOIN workspace.silver._set s\n    ON se.id = s.series_id\nGROUP BY se.id,se.name",
+        "source": "SELECT\n    se.id AS series_id,\n    se.name AS series_name,\n    COUNT(DISTINCT s.id) AS extension_count\n\nFROM workspace.gold.dim_serie se\nLEFT JOIN workspace.gold.dim_set s\n    ON se.id = s.series_id\nGROUP BY se.id,se.name",
         "dimensions": [
           {
             "name": "series_id",
@@ -256,384 +232,6 @@
           {
             "name": "extensions_total",
             "expr": "SUM(extension_count)"
-          }
-        ]
-      }
-    },
-    {
-      "name": "f05413b4",
-      "displayName": "_set",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default._set",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "1b4b967d",
-      "displayName": "attacks",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.attacks",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "2c81003d",
-      "displayName": "booster",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.booster",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "26f81b1e",
-      "displayName": "card",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.card",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "2a012291",
-      "displayName": "cardmarketpricing",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.cardmarketpricing",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "f519d013",
-      "displayName": "energycard",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.energycard",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "0594117e",
-      "displayName": "energytype",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.energytype",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "b688e8af",
-      "displayName": "item",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.item",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "486c1b0d",
-      "displayName": "pokemonattack",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.pokemonattack",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "7fd2619d",
-      "displayName": "pokemoncard",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.pokemoncard",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "2ddc3c51",
-      "displayName": "pricing",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.pricing",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "9bd32564",
-      "displayName": "resistance",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.resistance",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "83196b9c",
-      "displayName": "serie",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.serie",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "ebf1fb8c",
-      "displayName": "tcgplayerpricing",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.tcgplayerpricing",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "8a7b83e7",
-      "displayName": "trainercard",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.trainercard",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "e3179fb4",
-      "displayName": "variant",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.variant",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "249f6c4e",
-      "displayName": "variantinfo",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.variantinfo",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
-          }
-        ]
-      }
-    },
-    {
-      "name": "a0f4e1aa",
-      "displayName": "weakness",
-      "config": {
-        "version": "1.1",
-        "source": "workspace.default.weakness",
-        "dimensions": [
-          {
-            "expr": "source.*"
-          }
-        ],
-        "measures": [
-          {
-            "name": "count",
-            "expr": "COUNT(*)",
-            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
-            "displayName": "Count"
           }
         ]
       }
@@ -1946,10 +1544,6 @@
                       "expression": "`regulation_mark`"
                     },
                     {
-                      "name": "variant",
-                      "expression": "`variant`"
-                    },
-                    {
                       "name": "pokemon_types",
                       "expression": "`pokemon_types`"
                     },
@@ -1972,26 +1566,6 @@
                     {
                       "name": "dex_id",
                       "expression": "`dex_id`"
-                    },
-                    {
-                      "name": "weakness_type",
-                      "expression": "`weakness_type`"
-                    },
-                    {
-                      "name": "weakness_effect",
-                      "expression": "`weakness_effect`"
-                    },
-                    {
-                      "name": "weakness_damage",
-                      "expression": "`weakness_damage`"
-                    },
-                    {
-                      "name": "resistance_type",
-                      "expression": "`resistance_type`"
-                    },
-                    {
-                      "name": "resistance_effect",
-                      "expression": "`resistance_effect`"
                     },
                     {
                       "name": "trainer_type",
@@ -2053,9 +1627,6 @@
                     "fieldName": "regulation_mark"
                   },
                   {
-                    "fieldName": "variant"
-                  },
-                  {
                     "fieldName": "pokemon_types"
                   },
                   {
@@ -2072,21 +1643,6 @@
                   },
                   {
                     "fieldName": "dex_id"
-                  },
-                  {
-                    "fieldName": "weakness_type"
-                  },
-                  {
-                    "fieldName": "weakness_effect"
-                  },
-                  {
-                    "fieldName": "weakness_damage"
-                  },
-                  {
-                    "fieldName": "resistance_type"
-                  },
-                  {
-                    "fieldName": "resistance_effect"
                   },
                   {
                     "fieldName": "trainer_type"
@@ -2446,57 +2002,6 @@
             "y": 0,
             "width": 3,
             "height": 2
-          }
-        },
-        {
-          "widget": {
-            "name": "card_description",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "f837fc94",
-                  "fields": [
-                    {
-                      "name": "card_name",
-                      "expression": "`card_name`"
-                    },
-                    {
-                      "name": "card_summary",
-                      "expression": "`card_summary`"
-                    }
-                  ],
-                  "disaggregated": true
-                }
-              }
-            ],
-            "spec": {
-              "frame": {
-                "showTitle": true,
-                "title": "Description de la carte sélectionnée"
-              },
-              "version": 2,
-              "widgetType": "table",
-              "encodings": {
-                "columns": [
-                  {
-                    "fieldName": "card_name"
-                  },
-                  {
-                    "fieldName": "card_summary"
-                  }
-                ]
-              },
-              "data": {
-                "queryName": "main_query"
-              }
-            }
-          },
-          "position": {
-            "x": 0,
-            "y": 19,
-            "width": 12,
-            "height": 5
           }
         }
       ],
